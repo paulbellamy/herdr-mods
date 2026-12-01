@@ -1,0 +1,8 @@
+{
+  "global": {
+    "cmd-k": "mod.open:quickswap"
+  },
+  "mod:quickswap": {
+    "cmd-k": "overlay.close"
+  }
+}

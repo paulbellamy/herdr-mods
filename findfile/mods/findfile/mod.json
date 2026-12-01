@@ -1,0 +1,11 @@
+{
+  "overlay": {
+    "at": "top",
+    "height": 0.7,
+    "kind": "popup",
+    "offset": 40,
+    "width": 720
+  },
+  "place": "none",
+  "title": "Find file"
+}

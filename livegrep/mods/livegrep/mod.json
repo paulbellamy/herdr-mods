@@ -1,0 +1,11 @@
+{
+  "overlay": {
+    "at": "top",
+    "height": 0.7,
+    "kind": "popup",
+    "offset": 40,
+    "width": 1100
+  },
+  "place": "none",
+  "title": "Live grep"
+}

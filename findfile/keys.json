@@ -1,0 +1,8 @@
+{
+  "global": {
+    "cmd-o": "mod.open:findfile"
+  },
+  "mod:findfile": {
+    "cmd-o": "overlay.close"
+  }
+}

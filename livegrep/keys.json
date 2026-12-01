@@ -1,0 +1,8 @@
+{
+  "global": {
+    "cmd-shift-f": "mod.open:livegrep"
+  },
+  "mod:livegrep": {
+    "cmd-shift-f": "overlay.close"
+  }
+}
