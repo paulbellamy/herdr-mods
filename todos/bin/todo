@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Per-space todo list shared by you and the agents in a Herdr space.
+
+Usage:
+  todo ls [--all]            open items (with --all, crossed-off ones too)
+  todo add TITLE [DESC] [--to T] [--no-notify]
+                             add an item; see "Delivery" below
+  todo notify ID [--to T]    deliver an item to an agent when it's idle
+  todo show ID               an item with its description
+  todo done ID               cross an item off
+  todo undo ID               un-cross it
+  todo edit ID [--title T] [--desc D]
+                             change an item's title and/or description
+  todo rm ID                 delete an item
+  todo mv ID TO_ID           move an item into TO_ID's place (as dragging it there does)
+  todo --skill               how agents should use this list
+Options:
+  --space ID                 use this space instead of the current terminal's
+
+Delivery: an item added by the human, or by an agent into another space (--space)
+or to a terminal (--to), is sent to that terminal, else the space's first agent,
+as soon as it's idle. --no-notify only files it.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+DIR = os.path.expanduser("~/.config/herdr-app/data/todos")
+
+SKILL = """\
+todo: this Herdr space's shared backlog (you, other agents and the human all use it).
+
+When to use it
+- `todo ls` at the start of work to see what's open in this space.
+- `todo add "title" "description"` for real follow-up work you find but won't do now
+  (a bug outside your task, a cleanup worth doing later). Not for your own step-by-step
+  plan: keep using your built-in todo list for that.
+- `todo done ID` when you've finished an item, whether or not you added it.
+
+How completion works (so it doesn't look like a glitch)
+- `done` crosses an item off; it is never deleted. Crossed-off items stay visible.
+- The human reviews them. If they disagree, they un-check it, and it shows as open again,
+  sometimes with your name still on it. That means "not finished yet", not an error:
+  pick it up again or ask what's missing.
+- `todo ls --all` shows crossed-off items too.
+
+Other changes
+- `todo edit ID --title T --desc D` to sharpen an item (either flag alone is fine).
+- `todo rm ID` only for mistakes and duplicates; finished work gets `done`, not `rm`.
+- `todo mv ID TO_ID` to reorder (the list's order is its priority).
+
+Keep titles short and specific; put detail in the description.
+
+Messaging another space
+- `todo add --space SPACE "title" "description"` files an item in another space's list
+  and delivers it to that space's first agent when it's idle. `--to T` picks the terminal,
+  `--no-notify` only files it. `herdr-app ls` lists spaces and terminals.
+- Items in your own space are only delivered with `--to`.
+- Delivered items arrive as `<todo-added ... from="..." reply="...">`: `from` says who
+  sent it, `reply` is the command that answers them.
+"""
+
+
+def die(msg):
+    print(f"todo: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def herdr_ls():
+    try:
+        out = subprocess.run(["herdr-app", "ls"], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        die(f"can't ask Herdr for spaces ({e})")
+    if out.returncode != 0:
+        die(f"herdr-app ls failed: {out.stderr.strip() or out.stdout.strip()}")
+    return json.loads(out.stdout)
+
+
+def find_terminal(terminals, address):
+    for t in terminals:
+        # herdr-app ls lists some sub_agents as bare address strings.
+        if isinstance(t, str):
+            if t == address:
+                return {"terminal": t}
+            continue
+        if t.get("terminal") == address:
+            return t
+        hit = find_terminal(t.get("sub_agents") or [], address)
+        if hit:
+            return hit
+    return None
+
+
+def rex_space():
+    try:
+        out = subprocess.run(["rex", "whoami", "--json"], capture_output=True, text=True, timeout=10)
+        sid = json.loads(out.stdout)["session_id"]
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError) as e:
+        die(f"can't ask Rex for the session ({e})")
+    return "rex-" + sid.removeprefix("session:")
+
+
+def current(space_arg):
+    """The space id, who is asking ("claude-code t7", or the user) and the asker's own space."""
+    me = os.environ.get("HC_TERMINAL_ID")
+    who = os.environ.get("USER", "you")
+    if space_arg and not me:
+        return space_arg, who, None
+    if not me and os.environ.get("REX_BLOCK"):
+        space = rex_space()
+        return space, who, space
+    for space in herdr_ls().get("spaces", []):
+        for tab in space.get("tabs", []):
+            t = find_terminal(tab.get("terminals", []), me) if me else None
+            if t:
+                return space_arg or space["id"], f"{t.get('app') or 'shell'} {me}", space["id"]
+    if space_arg:
+        return space_arg, who, None
+    die("not in a Herdr terminal (no HC_TERMINAL_ID match); pass --space ID")
+
+
+def first_agent(space):
+    for s in herdr_ls().get("spaces", []):
+        if s["id"] == space:
+            for tab in s.get("tabs", []):
+                for t in tab.get("terminals", []):
+                    if isinstance(t, dict) and t.get("app"):
+                        return t["terminal"]
+    return None
+
+
+def notify(space, it, to):
+    """Start a detached deliverer; returns the target terminal, or None."""
+    target = to or first_agent(space)
+    if not target or target == os.environ.get("HC_TERMINAL_ID"):
+        return None
+    # Unset so hc doesn't also tag the message as from the sender's terminal.
+    env = {k: v for k, v in os.environ.items() if k != "HC_TERMINAL_ID"}
+    subprocess.Popen([sys.executable, os.path.realpath(__file__), "_deliver", space, str(it["id"]), target],
+                     env=env, start_new_session=True, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return target
+
+
+def message(space, it):
+    attrs = f'space="{space}" id="{it["id"]}" from="{it.get("by", "?")}"'
+    src = it.get("from")
+    if src:
+        attrs += f' reply="todo add --space {src["space"]} --to {src["terminal"]} TITLE DESC"'
+    body = it["title"] + (f"\n\n{it['description']}" if it.get("description") else "")
+    return f"<todo-added {attrs}>\n{body}\n</todo-added>"
+
+
+def deliver(space, n, target):
+    """Wait for the target to be idle, then send the item once. Gives up after a day."""
+    deadline = time.time() + 86400
+    while time.time() < deadline:
+        it = next((x for x in load(space)["items"] if x["id"] == n), None)
+        if not it or it.get("done") or it.get("delivered"):
+            return
+        got = subprocess.run(["hc", "get", target, "--json"], capture_output=True, text=True)
+        if got.returncode != 0:
+            return
+        t = json.loads(got.stdout)
+        if t.get("state") != "live":
+            return
+        state = (t.get("status") or {}).get("state")
+        if state == "working":
+            subprocess.run(["hc", "wait", target, "--timeout", "600"], capture_output=True)
+            continue
+        if state != "blocked" and subprocess.run(["hc", "send", target, message(space, it)],
+                                                 capture_output=True).returncode == 0:
+            data = load(space)
+            for x in data["items"]:
+                if x["id"] == n:
+                    x["delivered"] = target
+            save(space, data)
+            return
+        time.sleep(30)
+
+
+def path_for(space):
+    return os.path.join(DIR, f"{space}.json")
+
+
+def load(space):
+    try:
+        with open(path_for(space)) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {"next": 1, "items": []}
+
+
+def save(space, data):
+    os.makedirs(DIR, exist_ok=True)
+    # Write then rename, so the panel never reads half a file.
+    fd, tmp = tempfile.mkstemp(dir=DIR, prefix=".todo-")
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, path_for(space))
+
+
+def item(data, raw):
+    try:
+        n = int(raw)
+    except ValueError:
+        die(f"not an item id: {raw}")
+    for it in data["items"]:
+        if it["id"] == n:
+            return it
+    die(f"no item {n} in this space")
+
+
+def line(it):
+    mark = "x" if it.get("done") else " "
+    extra = f"  (done by {it['doneBy']})" if it.get("done") and it.get("doneBy") else ""
+    desc = " +" if it.get("description") else ""
+    return f"[{mark}] {it['id']:>3}  {it['title']}{desc}{extra}"
+
+
+def main(argv):
+    space_arg = None
+    if "--space" in argv:
+        i = argv.index("--space")
+        if i + 1 >= len(argv):
+            die("--space needs an id")
+        space_arg = argv[i + 1]
+        del argv[i : i + 2]
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return
+    if argv[0] == "--skill":
+        print(SKILL, end="")
+        return
+
+    cmd, args = argv[0], argv[1:]
+    if cmd == "_deliver":
+        deliver(args[0], int(args[1]), args[2])
+        return
+    to = None
+    if "--to" in args:
+        i = args.index("--to")
+        if i + 1 >= len(args):
+            die("--to needs a terminal")
+        to = args[i + 1]
+        del args[i : i + 2]
+    quiet = "--no-notify" in args
+    args = [a for a in args if a != "--no-notify"]
+    space, who, mine = current(space_arg)
+    data = load(space)
+    now = int(time.time())
+
+    if cmd == "ls":
+        shown = [it for it in data["items"] if "--all" in args or not it.get("done")]
+        if not shown:
+            print("No open items." if "--all" not in args else "No items.")
+        for it in shown:
+            print(line(it))
+    elif cmd == "add":
+        if not args:
+            die("add needs a title")
+        it = {"id": data["next"], "title": args[0], "description": " ".join(args[1:]),
+              "done": False, "by": who, "created": now}
+        me = os.environ.get("HC_TERMINAL_ID")
+        if mine and me:
+            it["from"] = {"space": mine, "terminal": me}
+        data["next"] += 1
+        data["items"].append(it)
+        save(space, data)
+        print(f"added {it['id']}: {it['title']}")
+        # Rex sessions have no Herdr agents to deliver to.
+        if not quiet and (to or (not me and not mine) or space != mine):
+            target = notify(space, it, to)
+            if target:
+                print(f"delivering to {target} when it's idle")
+    elif cmd == "notify":
+        if not args:
+            die("notify needs an id")
+        target = notify(space, item(data, args[0]), to)
+        print(f"delivering to {target} when it's idle" if target else "no agent to deliver to")
+    elif cmd == "show":
+        if not args:
+            die("show needs an id")
+        it = item(data, args[0])
+        print(line(it))
+        print(f"      added by {it.get('by', '?')}")
+        if it.get("description"):
+            print()
+            print(it["description"])
+    elif cmd in ("done", "undo"):
+        if not args:
+            die(f"{cmd} needs an id")
+        it = item(data, args[0])
+        it["done"] = cmd == "done"
+        it["doneBy"] = who if it["done"] else None
+        it["doneAt"] = now if it["done"] else None
+        save(space, data)
+        print(line(it))
+    elif cmd == "edit":
+        if not args:
+            die("edit needs an id")
+        it = item(data, args[0])
+        rest = args[1:]
+        changed = False
+        for flag, key in (("--title", "title"), ("--desc", "description")):
+            if flag in rest:
+                i = rest.index(flag)
+                if i + 1 >= len(rest):
+                    die(f"{flag} needs a value")
+                it[key] = rest[i + 1]
+                changed = True
+        if not changed:
+            die("edit needs --title and/or --desc")
+        if not it["title"].strip():
+            die("title can't be empty")
+        save(space, data)
+        print(line(it))
+    elif cmd == "rm":
+        if not args:
+            die("rm needs an id")
+        it = item(data, args[0])
+        data["items"].remove(it)
+        save(space, data)
+        print(f"removed {it['id']}: {it['title']}")
+    elif cmd == "mv":
+        if len(args) < 2:
+            die("mv needs an id and a target id")
+        it, to = item(data, args[0]), item(data, args[1])
+        if it is not to:
+            b = data["items"].index(to)
+            data["items"].remove(it)
+            data["items"].insert(b, it)
+            save(space, data)
+        print("\n".join(line(x) for x in data["items"] if not x.get("done")))
+    else:
+        die(f"unknown command: {cmd} (try todo --help)")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
