@@ -73,6 +73,12 @@ export default class Todos extends View {
     this.lastYs = null; // id -> estimated top of each row as last drawn
     this.title.on("focus", () => (this.inDesc = false));
     this.desc.on("focus", () => (this.inDesc = true));
+    // Opened as a popup (palette, mod.open): type straight into the title. Not as a panel,
+    // which would grab focus at startup. Retried once the popup has the keyboard, as in findfile.
+    if (_props?.overlay) {
+      this.title.focus();
+      cx.timer.after(50, () => this.title.focus());
+    }
     // The CLI writes the same files: reload whenever the folder changes.
     cx.spawn(async (cx) => {
       for (;;) {
