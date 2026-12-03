@@ -4,7 +4,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, TextView } from "gpui-base";
-import { spaces, theme, home, readTextFile, writeTextFile, watchFolder, exec } from "herdr";
+import { spaces, theme, home, readTextFile, writeTextFile, watchFolder, exec, props } from "herdr";
 
 const DIR = `${home()}/.config/herdr-app/data/todos`;
 const URL_RE = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g;
@@ -75,7 +75,7 @@ export default class Todos extends View {
     this.desc.on("focus", () => (this.inDesc = true));
     // Opened as a popup (palette, mod.open): type straight into the title. Not as a panel,
     // which would grab focus at startup. Retried once the popup has the keyboard, as in findfile.
-    if (_props?.overlay) {
+    if (props()?.overlay) {
       this.title.focus();
       cx.timer.after(50, () => this.title.focus());
     }
