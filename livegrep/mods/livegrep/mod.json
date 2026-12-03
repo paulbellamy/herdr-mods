@@ -7,5 +7,15 @@
     "width": 1100
   },
   "place": "none",
-  "title": "Live grep"
+  "title": "Live grep",
+  "palette": [
+    {
+      "title": "Live grep",
+      "command": "mod.open",
+      "args": {
+        "name": "livegrep"
+      },
+      "words": "search grep scrollback"
+    }
+  ]
 }

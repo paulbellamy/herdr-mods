@@ -1,4 +1,14 @@
 {
   "place": "none",
-  "title": "Todos"
+  "title": "Todos",
+  "palette": [
+    {
+      "title": "Todos",
+      "command": "mod.open",
+      "args": {
+        "name": "todos"
+      },
+      "words": "todo backlog tasks"
+    }
+  ]
 }

@@ -62,6 +62,14 @@ function score(q, s) {
   return total - (end - start) * 0.01;
 }
 
+// " 3m ago" since the tab's agents last changed state (AgentInfo.since), or "".
+const ago = (mine) => {
+  const at = Math.max(0, ...mine.map((a) => a.since ?? 0));
+  if (!at) return "";
+  const m = Math.floor((Date.now() - at) / 60000);
+  return m < 1 ? " just now" : m < 60 ? ` ${m}m ago` : ` ${Math.floor(m / 60)}h ago`;
+};
+
 export default class Picker extends View {
   init(_props, cx) {
     this.filter = "";
@@ -329,8 +337,8 @@ export default class Picker extends View {
         .on_click(() => this.go(r))
         .child(this.glyph(t, r.ctx.status))
         .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.ctx.name))
-        .when(r.ctx.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
-        .when(r.ctx.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child("finished")))
+        .when(r.ctx.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child(`needs you${ago(r.mine)}`)))
+        .when(r.ctx.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child(`finished${ago(r.mine)}`)))
         .child(div().text_size(11).text_color(t.dim).child(who + (r.team ? `  +${r.team}` : "")));
     };
 

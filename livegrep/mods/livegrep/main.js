@@ -230,7 +230,8 @@ export default class LiveGrep extends View {
       run(shown ? "pane.focus" : "terminal.peek", { terminal: hit.address });
       if (hit.kind === "log") return;
       run("terminal.scroll", { terminal: hit.address, to: "top" });
-      return run("terminal.scroll", { terminal: hit.address, lines: Math.max(0, hit.line - 1 - CONTEXT) });
+      run("terminal.scroll", { terminal: hit.address, lines: Math.max(0, hit.line - 1 - CONTEXT) });
+      return run("terminal.select", { terminal: hit.address, at: { row: hit.line - 1, col: 0 }, mode: "line" });
     }
     const base = hit.path.slice(hit.path.lastIndexOf("/") + 1);
     run("tab.new", { name: `${base}:${hit.line}`, folder: this.root, argv: editor(`+${hit.line}`, `./${hit.path}`) });

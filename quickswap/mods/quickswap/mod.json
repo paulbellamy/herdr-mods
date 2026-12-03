@@ -11,5 +11,15 @@
   "cloned_from": {
     "name": "picker",
     "version": "0.1.10"
-  }
+  },
+  "palette": [
+    {
+      "title": "Quick swap",
+      "command": "mod.open",
+      "args": {
+        "name": "quickswap"
+      },
+      "words": "switch space tab agent"
+    }
+  ]
 }
