@@ -1,0 +1,21 @@
+{
+  "place": "none",
+  "title": "History",
+  "palette": [
+    {
+      "title": "Back",
+      "command": "history.back",
+      "words": "history mouse previous"
+    },
+    {
+      "title": "Forward",
+      "command": "history.forward",
+      "words": "history mouse next"
+    },
+    {
+      "title": "Clear history",
+      "command": "history.clear",
+      "words": "forget trail reset"
+    }
+  ]
+}

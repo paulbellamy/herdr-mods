@@ -1,0 +1,5 @@
+.DS_Store
+**/.DS_Store
+**/gpui-kit.d.ts
+**/jsconfig.json
+*.error
