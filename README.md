@@ -9,6 +9,7 @@ Mods for [Herdr](https://herdr.dev). Each folder is one mod, laid out for herdr.
 | [livegrep](livegrep/RECIPE.md) | Live search (ripgrep, else git grep) across the repo, terminal scrollback and agent logs | `cmd-shift-f` |
 | [quickswap](quickswap/RECIPE.md) | Fuzzy switcher for spaces, tabs and agents (a fork of `picker`) | `cmd-k` |
 | [history](history/RECIPE.md) | Browser-style back and forward through the agents, spaces and tabs you were just looking at: arrow buttons in the tab bar, plus mouse 4/5 | mouse 4/5 |
+| [status-spaces](status-spaces/RECIPE.md) | Spaces sidebar showing each space's agent status (working, needs you, done, idle, shell) in place of its avatar, so the Agents panel can go | |
 
 ## Install
 
