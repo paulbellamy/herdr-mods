@@ -2,6 +2,8 @@
 
 A side panel listing the sub-agents (terminals an agent started with `hc run`) of the current tab, the current space, or every space. Click one to peek at it. The same mod opens as a popup from the [status-spaces](../status-spaces/RECIPE.md) robot badge, listing one space's sub-agents.
 
+![Sub-agents](preview.png)
+
 ## What you see
 
 As a panel, on `t.background`, 13px text:
