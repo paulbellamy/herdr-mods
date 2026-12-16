@@ -1,11 +1,11 @@
 // Workspace spaces with each space's agent status in place of its avatar, worktrees under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Click to
-// switch, right-click for its menu, drag to reorder.
+// its first terminal is in now, only where unusual: branch. Then a count of live sub-agents
+// (click: list them, via the children mod). Click to switch, right-click for its menu, drag to reorder.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { spaces, machines, panes, agents, terminals, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -30,6 +30,9 @@ const RAIL_CELL = 32;
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
+const KIDS_W = 28;
+// Matches the children mod's popup: 6px padding, 30px rows, a 30px header per tab when there's more than one.
+const kidsPopupHeight = (n, tabs) => 12 + 30 * n + (tabs > 1 ? 30 * tabs : 0);
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
@@ -64,9 +67,9 @@ const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
 // selector, modifier or joiner can signal that we matched only part of a glyph.
 const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
-// Same marks as the agents panel: spinner working, badge blocked, filled dot done, ring idle.
+// Badge blocked, filled dots working and done, ring idle. No spinner: constant motion distracts.
 function statusIcon(t, status) {
-  if (status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
+  if (status === "working") return div().size(7).flex_none().rounded(4).bg(t.working);
   if (status === "blocked") return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
   if (status === "done") return div().size(7).flex_none().rounded(4).bg(t.done ?? t.dim);
   if (status === "idle") return div().size(7).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
@@ -88,7 +91,7 @@ export function tone(t, status) {
 
 export default class Spaces extends View {
   init(_props, cx) {
-    this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
+    this.git = {}; // where() -> { name, branch, repo, linked }, null: not a repo
     this.checked = {}; // where() -> when it was last looked at
     this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
     this.pending = new Set(); // where()s to look at next
@@ -249,7 +252,7 @@ export default class Spaces extends View {
     });
   }
 
-  // One place's git: branch, ahead/behind, its repo.
+  // One place's git: branch, its repo.
   async check(key, cx) {
     const [on, cwd] = JSON.parse(key);
     this.checked[key] = Date.now();
@@ -271,13 +274,9 @@ export default class Spaces extends View {
       }
       // The repo's own .git folder names it; a worktree's top differs from it.
       const top = r.stdout.replace(/\n$/, ""), repo = common.stdout.replace(/\n$/, "");
-      const [branch, counts] = await both(
-        exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
-        exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
-      );
+      const branch = await exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on });
       const name = repoName(repo);
-      const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
     } catch {
@@ -466,9 +465,7 @@ export default class Spaces extends View {
       .items_center()
       .text_size(11.5)
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
-      .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
-      .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
+      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)));
   }
 
   row({ w, i, g, tree }, t) {
@@ -524,8 +521,69 @@ export default class Spaces extends View {
           .when(Boolean(tree), el => el.pl(22).child(h_flex().size(13).flex_none().items_center().justify_center().child(statusIcon(t, w.status))))
           .when(!tree, el => el.child(h_flex().size(18).flex_none().items_center().justify_center().child(statusIcon(t, w.status))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
+          .child(this.kidsBadge(w, t)),
       );
+  }
+
+  // Fixed width whether or not there are sub-agents, so names don't shift as they come and go.
+  kidsBadge(w, t) {
+    const { n = 0, tabs = 0, st = null } = this.kids?.get(w.id) ?? {};
+    const tint = st === "error" ? t.blocked : st && st !== "idle" ? t[st] : t.muted;
+    return div()
+      .id(`kids-${w.id}`)
+      .w(KIDS_W)
+      .flex_none()
+      .text_size(11.5)
+      .when(n > 0, (el) => el
+        .flex()
+        .gap(2)
+        .items_center()
+        .justify_end()
+        .px(2)
+        .rounded(5)
+        .cursor_pointer()
+        .text_color(tint)
+        .hover((s) => s.bg(t.hover))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          openOverlay({ mod: "children", kind: "popup", width: 320, height: kidsPopupHeight(n, tabs), props: { space: w.id } });
+        })
+        // The glyph sits low in its box; lift it to the digits' optical center.
+        .child(svg("icons/agent.svg").size(12).relative().top(-1).text_color(tint))
+        .child(String(n)));
+  }
+
+  // Live sub-agents per space: descendants of each space's agents.
+  countKids() {
+    const kids = new Map();
+    for (const x of terminals()) {
+      if (x.state !== "live" || !x.parent) continue;
+      if (!kids.has(x.parent)) kids.set(x.parent, []);
+      kids.get(x.parent).push(x);
+    }
+    // Same order as a space's own status: blocked > done > working > idle.
+    const RANK = { blocked: 4, error: 4, done: 3, working: 2, idle: 1 };
+    const most = (p, q) => ((RANK[q] ?? 0) > (RANK[p] ?? 0) ? q : p);
+    const walk = (a) => (kids.get(a) ?? []).reduce((acc, k) => {
+      const sub = walk(k.address);
+      return { n: acc.n + 1 + sub.n, st: most(most(acc.st, k.status), sub.st) };
+    }, { n: 0, st: null });
+    const perTab = new Map();
+    for (const a of agents()) {
+      const { n, st } = walk(a.address);
+      if (!n) continue;
+      const k = `${a.space}\n${a.tab}`;
+      const c = perTab.get(k);
+      perTab.set(k, { space: a.space, n: (c?.n ?? 0) + n, st: most(c?.st ?? null, st) });
+    }
+    const out = new Map();
+    for (const { space, n, st } of perTab.values()) {
+      const c = out.get(space) ?? { n: 0, tabs: 0, st: null };
+      out.set(space, { n: c.n + n, tabs: c.tabs + 1, st: most(c.st, st) });
+    }
+    return out;
   }
 
   compact({ w, i }, t) {
@@ -559,6 +617,7 @@ export default class Spaces extends View {
       changed = true;
     }
     if (changed) setShared("space.colors", kept);
+    this.kids = this.countKids();
     const list = this.grouped(t, collapsed);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;

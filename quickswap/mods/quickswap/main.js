@@ -224,7 +224,8 @@ export default class Picker extends View {
   }
 
   glyph(t, st) {
-    if (st === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
+    // A still dot, not a spinner: constant motion distracts.
+    if (st === "working") return h_flex().w(12).flex_none().justify_center().child(div().size(7).rounded(4).bg(t.working));
     return div().w(12).flex_none().text_color(t[st] ?? t.dim).child(st === "idle" ? "○" : st ? "●" : "·");
   }
 

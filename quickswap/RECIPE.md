@@ -21,14 +21,14 @@ Space colors come from shared `space.colors` (theme names `ansi6, ansi3, ansi4, 
 
 ## How it behaves
 
-- **Status glyphs:** working is a 12px spinner (`mods/workspace-chrome/spinner.svg`, 900ms turn) in `t.working`; blocked and done are `●` in `t.blocked` / `t.done`; idle is `○`; no status is `·` in `t.dim`. A sub-agent with status `error` shows as blocked.
+- **Status glyphs:** working is a still 7px dot in `t.working` (no spinner, so the list doesn't move); blocked and done are `●` in `t.blocked` / `t.done`; idle is `○`; no status is `·` in `t.dim`. A sub-agent with status `error` shows as blocked.
 - **Order with no query:** spaces with a status first, blocked spaces above the rest; quiet spaces fold under "earlier" (click toggles). Opens with the current tab highlighted.
 - **Typing:** the list rebuilds 60ms after the last keystroke. Every tab and sub-agent is scored fzf-style against its text (space, tab, agent program names; for a sub-agent also its own name and program). Non-subsequence matches drop out, and so does anything under 60% of the best score. Spaces and tabs sort by best score, busy and quiet mixed, quiet spaces shown; listing stops adding spaces past 60 rows. A tab that matched only through a sub-agent is shown but does not take the highlight.
 - **Keys:** `↑`/`↓` move the highlight and wrap; `Enter` goes; `ctrl-d` closes the highlighted tab; `Esc` or `cmd-k` closes the popup. `Enter` before the debounce fires scores what is typed now and goes to the first real match.
 - **Going:** a tab runs `overlay.close` then `tab.select`; a sub-agent runs `overlay.close` then `terminal.peek` on its address; new tab runs `tab.new`; new space runs `space.new` (with `machine` when chosen).
 - **Hover:** rows tint `t.hover`; "earlier" turns `t.foreground`. Clicking a row goes there.
 
-**Changes from `picker`:** fuzzy scoring replaces `includes()`; sub-agent rows and their search; candidates read once per live-data change and narrowed on longer queries instead of rescanning per keystroke; 60ms debounce; input focuses on first draw and after 50ms (picker waits 600ms); an extra `overlay.close` so a peek under the popup closes too; `space.new` passes no `machine` key for this computer. Dropped from picker: the hand-rolled fixed-row scroller (now a plain `overflow_y_scrollbar`), the clickable Esc button, emoji avatars (first letter only), and keyboard selection of "earlier".
+**Changes from `picker`:** fuzzy scoring replaces `includes()`; sub-agent rows and their search; candidates read once per live-data change and narrowed on longer queries instead of rescanning per keystroke; 60ms debounce; input focuses on first draw and after 50ms (picker waits 600ms); an extra `overlay.close` so a peek under the popup closes too; `space.new` passes no `machine` key for this computer. Working shows a still dot instead of picker's spinner. Dropped from picker: the hand-rolled fixed-row scroller (now a plain `overflow_y_scrollbar`), the clickable Esc button, emoji avatars (first letter only), and keyboard selection of "earlier".
 
 ## Built from
 
@@ -37,12 +37,12 @@ Space colors come from shared `space.colors` (theme names `ansi6, ansi3, ansi4, 
 - `mods/quickswap/main.js`, one `View`. From `herdr`: `agents`, `spaces`, `terminals`, `run`, `hc`, `theme`, `props`, `closeOverlay`, `shared`, `setShared`. From `gpui-base`: `v_flex`, `h_flex`, `InputState`, `Input`. Sub-agents are live `terminals()` with a `parent`, walked depth first from each tab's agent addresses.
 - Commands: `overlay.close`, `tab.select`, `terminal.peek`, `tab.new`, `space.new`, `tab.close`.
 - Program run: `hc machine ls --json` once on open, to list connected machines.
-- Art: `search.svg` and `spinner.svg` borrowed from the shipped `workspace-chrome` mod; no art of its own.
+- Art: `search.svg` borrowed from the shipped `workspace-chrome` mod; no art of its own.
 - Scoring: per matched char +16, +8 at a word start (after space, `-`, `_`, `/`, `.` or at index 0), +6 if consecutive; gap chars −3 for the first, −1 after; minus 0.01 × span. Tightest span found forward to the match end, then backward.
 
 ## Watch out
 
-- It needs `workspace-chrome` installed for its two SVGs.
+- It needs `workspace-chrome` installed for its search icon.
 - `cmd-k` must be bound in both `global` and `mod:quickswap`; without the second, pressing it inside the popup does nothing.
 - The extra `overlay.close` assumes the popup sits over a peek or nothing. Opened over some other overlay, going to a tab closes that one.
 - `this.cand` is cleared on every render that is not triggered by a filter, so live updates refresh candidates; the narrowing cache is keyed on that object, so keep the identity check or a stale set leaks into a longer query.
