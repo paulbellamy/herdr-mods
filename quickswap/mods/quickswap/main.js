@@ -224,9 +224,12 @@ export default class Picker extends View {
   }
 
   glyph(t, st) {
-    // A still dot, not a spinner: constant motion distracts.
-    if (st === "working") return h_flex().w(12).flex_none().justify_center().child(div().size(7).rounded(4).bg(t.working));
-    return div().w(12).flex_none().text_color(t[st] ?? t.dim).child(st === "idle" ? "○" : st ? "●" : "·");
+    // Drawn, not text glyphs, so every mark is the same size. Still, not a spinner: constant motion distracts.
+    const s = st === "error" ? "blocked" : st;
+    const mark = s === "idle" ? div().size(7).rounded(4).border(1.5).border_color(t.idle ?? t.dim)
+      : s ? div().size(7).rounded(4).bg(t[s] ?? t.dim)
+      : div().size(3).rounded(2).bg(t.dim);
+    return h_flex().w(12).flex_none().justify_center().child(mark);
   }
 
   render() {

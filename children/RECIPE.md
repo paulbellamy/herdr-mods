@@ -15,7 +15,7 @@ As a panel, on `t.background`, 13px text:
 
 As a popup (`props.space` set): just the list for that space on `t.popover` with 6px padding, no header bar; a space with sub-agents in only one tab gets no tab header.
 
-Status marks: working is a still 7px dot in `t.working` (no spinner); blocked and done are `●` in `t.blocked` / `t.done`; idle is `○`; none is `·` in `t.dim`. `error` shows as blocked.
+Status marks are drawn, not text glyphs, so they're all the same size: working, blocked and done are still 7px dots in `t.working` / `t.blocked` / `t.done` (no spinner); idle is a 7px ring; none is a 3px `t.dim` dot. `error` shows as blocked.
 
 ## How it behaves
 

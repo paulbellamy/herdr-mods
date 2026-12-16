@@ -21,7 +21,7 @@ Space colors come from shared `space.colors` (theme names `ansi6, ansi3, ansi4, 
 
 ## How it behaves
 
-- **Status glyphs:** working is a still 7px dot in `t.working` (no spinner, so the list doesn't move); blocked and done are `●` in `t.blocked` / `t.done`; idle is `○`; no status is `·` in `t.dim`. A sub-agent with status `error` shows as blocked.
+- **Status glyphs:** drawn, not text glyphs, so they're all the same size: working, blocked and done are still 7px dots in `t.working` / `t.blocked` / `t.done` (no spinner, so the list doesn't move); idle is a 7px ring; no status is a 3px `t.dim` dot. A sub-agent with status `error` shows as blocked.
 - **Order with no query:** spaces with a status first, blocked spaces above the rest; quiet spaces fold under "earlier" (click toggles). Opens with the current tab highlighted.
 - **Typing:** the list rebuilds 60ms after the last keystroke. Every tab and sub-agent is scored fzf-style against its text (space, tab, agent program names; for a sub-agent also its own name and program). Non-subsequence matches drop out, and so does anything under 60% of the best score. Spaces and tabs sort by best score, busy and quiet mixed, quiet spaces shown; listing stops adding spaces past 60 rows. A tab that matched only through a sub-agent is shown but does not take the highlight.
 - **Keys:** `↑`/`↓` move the highlight and wrap; `Enter` goes; `ctrl-d` closes the highlighted tab; `Esc` or `cmd-k` closes the popup. `Enter` before the debounce fires scores what is typed now and goes to the first real match.
